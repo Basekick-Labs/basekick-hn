@@ -47,3 +47,7 @@ The image is built on a glibc base (`node:22-bookworm-slim`), because the model 
 
 - **Stories:** Hacker News, through the HN Search API by Algolia.
 - **Model:** gte-small by Alibaba DAMO Academy (thenlper/gte-small, MIT), in the ONNX conversion by Xenova, run with [Transformers.js](https://github.com/huggingface/transformers.js).
+
+## License
+
+The code is MIT-licensed: see [LICENSE](LICENSE). Bundled data, fonts and models keep their own licences, which ship next to them.
