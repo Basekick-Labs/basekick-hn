@@ -45,26 +45,45 @@ export function warmUp(): void {
   )
 }
 
-// One at a time: a promise chain as a queue.
-let tail: Promise<unknown> = Promise.resolve()
-let waiting = 0
+// One embedding at a time. Two queues: the ingest task's batches go first,
+// and searches wait behind them; only searches count toward "busy".
+type Job = { texts: string[]; resolve: (r: Embedded) => void; reject: (e: unknown) => void }
+const taskQueue: Job[] = []
+const searchQueue: Job[] = []
+let running = false
 export const MAX_WAITING = 8
 
-/** Embeds texts, one batch at a time across the process. Throws "busy" when too many wait. */
-export async function embed(texts: string[]): Promise<number[][]> {
-  if (waiting >= MAX_WAITING) throw new Error('busy')
-  waiting++
-  const run = tail.then(async () => {
-    const model = await load()
-    const out = await model(texts, { pooling: 'mean', normalize: true })
-    return out.tolist()
-  })
-  tail = run.catch(() => {})
+export type Embedded = { vectors: number[][]; ms: number }
+
+async function drain(): Promise<void> {
+  if (running) return
+  running = true
   try {
-    return await run
+    for (let job = taskQueue.shift() ?? searchQueue.shift(); job; job = taskQueue.shift() ?? searchQueue.shift()) {
+      try {
+        const model = await load()
+        const t0 = performance.now()
+        const out = await model(job.texts, { pooling: 'mean', normalize: true })
+        job.resolve({ vectors: out.tolist(), ms: Math.round(performance.now() - t0) })
+      } catch (err) {
+        job.reject(err)
+      }
+    }
   } finally {
-    waiting--
+    running = false
   }
+}
+
+/**
+ * Embeds texts. `ms` is the model's own time, queue wait excluded. A search
+ * throws "busy" when MAX_WAITING searches already wait; the task never does.
+ */
+export function embed(texts: string[], who: 'task' | 'search'): Promise<Embedded> {
+  if (who === 'search' && searchQueue.length >= MAX_WAITING) return Promise.reject(new Error('busy'))
+  return new Promise<Embedded>((resolve, reject) => {
+    ;(who === 'task' ? taskQueue : searchQueue).push({ texts, resolve, reject })
+    void drain()
+  })
 }
 
 /** pgvector's text form, sent as a bound parameter and cast with ::vector. */

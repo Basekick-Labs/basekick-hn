@@ -8,6 +8,7 @@ type Result = {
   filters: { days: number; minPoints: number }
   semantic: { hits: Hit[]; ms: number; embedMs: number }
   keyword: { hits: Hit[]; ms: number }
+  cached?: boolean
 }
 type Stats = { stories: number; oldest: string | null; newest: string | null; lastIngest: string | null }
 type Radars = { stats: Stats; radars: { q: string; hits: Hit[] }[]; at: string }
@@ -26,7 +27,7 @@ const DAYS = [
   [1, '24 h'],
   [7, '7 days'],
   [30, '30 days'],
-  [90, '90 days'],
+  [90, 'all'],
 ] as const
 const POINTS = [
   [0, 'any'],
@@ -70,10 +71,12 @@ export function Radar({ semanticSql, keywordSql }: { semanticSql: string; keywor
     setError(null)
     const url = new URL(window.location.href)
     url.searchParams.set('q', text)
+    url.searchParams.set('days', String(d))
+    url.searchParams.set('min', String(m))
     window.history.replaceState(null, '', url)
     try {
       const r = await fetch(`/api/search?${new URLSearchParams({ q: text, days: String(d), min: String(m) })}`, { cache: 'no-store' })
-      const body = await r.json()
+      const body = await r.json().catch(() => ({ error: `Search is unavailable right now (HTTP ${r.status}).` }))
       if (g !== gen.current) return
       if (!r.ok) throw new Error(body.error ?? 'Search failed.')
       setRes(body)
@@ -85,10 +88,17 @@ export function Radar({ semanticSql, keywordSql }: { semanticSql: string; keywor
   }, [])
 
   useEffect(() => {
-    const initial = new URLSearchParams(window.location.search).get('q')
+    const params = new URLSearchParams(window.location.search)
+    const initial = params.get('q')
+    const d0 = Number(params.get('days'))
+    const m0 = Number(params.get('min'))
+    const d = DAYS.some(([v]) => v === d0) ? d0 : 30
+    const m = POINTS.some(([v]) => v === m0) ? m0 : 0
+    setDays(d)
+    setMin(m)
     if (initial) {
       setQ(initial)
-      run(initial, 30, 0)
+      run(initial, d, m)
     }
     fetch('/api/radars', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
@@ -145,8 +155,8 @@ export function Radar({ semanticSql, keywordSql }: { semanticSql: string; keywor
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
-          <Seg label="Posted in the last" value={days} options={DAYS} onChange={(d) => (setDays(d), res && run(q, d, min))} />
-          <Seg label="Points" value={min} options={POINTS} onChange={(m) => (setMin(m), res && run(q, days, m))} />
+          <Seg label="Posted in the last" value={days} options={DAYS} onChange={(d) => (setDays(d), res && run(res.q, d, min))} />
+          <Seg label="Points" value={min} options={POINTS} onChange={(m) => (setMin(m), res && run(res.q, days, m))} />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-muted">Try</span>
@@ -175,7 +185,7 @@ export function Radar({ semanticSql, keywordSql }: { semanticSql: string; keywor
             <Column
               title="By meaning"
               sub="pgvector: the nearest embeddings"
-              meta={`embedded in ${res.semantic.embedMs} ms · ${res.semantic.ms} ms in Postgres`}
+              meta={res.cached ? 'cached answer (repeat searches are kept 10 min)' : `embedded in ${res.semantic.embedMs} ms · ${res.semantic.ms} ms in Postgres`}
               hits={res.semantic.hits}
               q={res.q}
               kind="semantic"
@@ -183,7 +193,7 @@ export function Radar({ semanticSql, keywordSql }: { semanticSql: string; keywor
             <Column
               title="By keyword"
               sub="Postgres full-text search, the same table"
-              meta={`${res.keyword.ms} ms in Postgres · ${res.keyword.hits.length} match${res.keyword.hits.length === 1 ? '' : 'es'}`}
+              meta={`${res.cached ? 'cached' : `${res.keyword.ms} ms in Postgres`} · ${res.keyword.hits.length} match${res.keyword.hits.length === 1 ? '' : 'es'}`}
               hits={res.keyword.hits}
               q={res.q}
               kind="keyword"

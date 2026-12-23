@@ -1,6 +1,6 @@
 import { connection } from 'next/server'
 import { hasDatabase } from '@/lib/db'
-import { allow, clientAddr, DAYS, MAX_QUERY, MIN_POINTS, normalize, search } from '@/lib/search'
+import { allow, allowFresh, clientAddr, DAYS, isCached, MAX_QUERY, MIN_POINTS, normalize, search } from '@/lib/search'
 
 // GET /api/search?q=…&days=30&min=0: by meaning and by keyword, side by side.
 export async function GET(req: Request) {
@@ -17,6 +17,9 @@ export async function GET(req: Request) {
   }
   if (!allow(clientAddr(req))) {
     return Response.json({ error: 'Too many searches: try again in a minute.' }, { status: 429, headers: { 'Retry-After': '60' } })
+  }
+  if (!isCached(q, { days, minPoints: min }) && !allowFresh()) {
+    return Response.json({ error: 'Lots of people are searching right now: try again in a minute.' }, { status: 429, headers: { 'Retry-After': '60' } })
   }
   try {
     const r = await search(q, { days, minPoints: min })

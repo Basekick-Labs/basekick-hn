@@ -1,13 +1,13 @@
 # HN radar: search Hacker News by meaning
 
-Search Hacker News stories by what they're about, not the words they use, on [Basekick](https://basekick.ai) with Postgres and [pgvector](https://basekick.ai/docs/databases#vectors-pgvector). A search for "cheap hosting for AI agents" finds stories that never say "hosting". Keyword search on the same table sits beside it, for comparison.
+Search Hacker News stories by what they're about, not the words they use, on [Basekick](https://basekick.ai) with Postgres and [pgvector](https://basekick.ai/docs/databases#vectors-pgvector). A search for "cheap hosting for AI agents" finds sandboxes and runtimes for agents that never say "hosting". Keyword search on the same table sits beside it, for comparison.
 
-- **A task collects:** every 10 minutes, a scheduled task reads the newest stories from the public [HN Search API](https://hn.algolia.com/api) by Algolia. It stores the new ones and refreshes points and comments, and the site keeps the last 90 days.
+- **A task collects:** every 10 minutes, a scheduled task reads the newest stories from the public [HN Search API](https://hn.algolia.com/api) by Algolia. It stores new and retitled stories and refreshes points and comments. It starts with the last 30 days and keeps up to 90.
 - **A small model, inside the app:** [gte-small](https://huggingface.co/thenlper/gte-small) (MIT, 384 dimensions, quantized) turns each story's title, site and the start of an Ask HN post into one vector. It's baked into the image at a pinned revision and checked by SHA-256, and runs in the app's own process. No API key, no per-search bill, nothing fetched at runtime.
-- **pgvector finds the nearest:** the vectors sit in Postgres with an HNSW index. `ORDER BY embedding <=> $1 LIMIT 15` finds the closest, with the date and points filters in the same query (an iterative index scan, so a filter never cuts the results short).
+- **pgvector finds the nearest:** the vectors sit in Postgres with an HNSW index. `ORDER BY embedding <=> $1::vector LIMIT 30` finds the closest, with the date and points filters in the same query (an iterative index scan, so a filter doesn't cut the results short). Resubmissions of the same link or title are merged, and 15 are shown.
 - **Radars:** six standing searches on the home page, showing the closest stories of the last 24 hours to each.
 
-The percentage is cosine similarity, not a probability. A small model always returns something, so matches under 85% are dimmed and the page says when nothing is close. Searches are never logged or stored. Not affiliated with Y Combinator.
+The percentage is cosine similarity, not a probability. A small model always returns something, so matches under 85% are dimmed and the page says when nothing is close. The app doesn't log searches or save them in its database: answers are kept in memory for 10 minutes to serve repeats, and the search sits in the page's address so it can be shared. Not affiliated with Y Combinator.
 
 ## Build yours on Basekick
 

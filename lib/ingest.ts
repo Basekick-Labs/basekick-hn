@@ -1,12 +1,13 @@
 import 'server-only'
-import { db, existingIds, getMeta, insertStories, prune, refreshCounts, setMeta } from './db'
+import { db, existing, getMeta, insertStories, prune, refreshCounts, setMeta } from './db'
 import { embed, toVector } from './embed'
 import { documentText, storiesBetween, WINDOW_S, type Story } from './hn'
 
 /**
  * The ingest task, every 10 minutes, within the http task's time limit:
- *  1. the last 48 hours, newest window first: new stories are embedded and
- *     stored, stored ones get fresh points and comments;
+ *  1. everything since the last complete pass (at least the last 48 hours),
+ *     newest window first: new or retitled stories are embedded and stored,
+ *     stored ones get fresh points and comments;
  *  2. with the time left, the backfill walks back a window at a time, to 30
  *     days (meta 'backfill_until' remembers how far it got);
  *  3. stories past the rolling window are deleted.
@@ -19,20 +20,25 @@ const BACKFILL_DAYS = 30
 const BATCH = 16
 const LOCK = 4_184_711
 
-async function ingestWindow(from: number, to: number, deadline: number, tally: { added: number; refreshed: number; embedMs: number; fetchMs: number; dbMs: number }): Promise<boolean> {
+type Tally = { added: number; refreshed: number; embedMs: number; fetchMs: number; dbMs: number }
+
+async function ingestWindow(from: number, to: number, deadline: number, tally: Tally): Promise<boolean> {
+  if (Date.now() > deadline) return false
   let t = performance.now()
   const stories = await storiesBetween(from, to)
   tally.fetchMs += performance.now() - t
   t = performance.now()
-  const have = await existingIds(stories.map((s) => s.id))
-  tally.refreshed += await refreshCounts(stories.filter((s) => have.has(s.id)))
+  const stored = await existing(stories.map((s) => s.id))
+  const same = (s: Story) => stored.get(s.id) === `${s.title}\u0000${s.text}`
+  tally.refreshed += await refreshCounts(stories.filter(same))
   tally.dbMs += performance.now() - t
-  const fresh = stories.filter((s) => !have.has(s.id))
+  // New stories, and stored ones whose title or text changed: embedded (again).
+  const fresh = stories.filter((s) => !same(s))
   for (let i = 0; i < fresh.length; i += BATCH) {
     if (Date.now() > deadline) return false
     const batch: Story[] = fresh.slice(i, i + BATCH)
     t = performance.now()
-    const vectors = await embed(batch.map(documentText))
+    const { vectors } = await embed(batch.map(documentText), 'task')
     tally.embedMs += performance.now() - t
     t = performance.now()
     await insertStories(batch.map((s, j) => ({ s, vector: toVector(vectors[j]) })))
@@ -42,7 +48,7 @@ async function ingestWindow(from: number, to: number, deadline: number, tally: {
   return true
 }
 
-export async function ingest(budgetMs = 45_000): Promise<{ done: boolean; report: string[] }> {
+export async function ingest(budgetMs = 40_000): Promise<{ done: boolean; report: string[] }> {
   const deadline = Date.now() + budgetMs
   const report: string[] = []
   const lockClient = await (await db()).connect()
@@ -51,20 +57,23 @@ export async function ingest(budgetMs = 45_000): Promise<{ done: boolean; report
     if (!got.rows[0].ok) return { done: false, report: ['another run is in progress'] }
     try {
       const now = Math.floor(Date.now() / 1000)
-      const tally = { added: 0, refreshed: 0, embedMs: 0, fetchMs: 0, dbMs: 0 }
+      const tally: Tally = { added: 0, refreshed: 0, embedMs: 0, fetchMs: 0, dbMs: 0 }
+      const floor = now - BACKFILL_DAYS * 86400
 
-      // 1. The last 48 hours, newest first.
+      // 1. Since the last complete pass (an hour of overlap), and at least 48 hours, newest first.
+      const lastOk = Number((await getMeta('recent_ok')) ?? now)
+      const since = Math.max(floor, Math.min(now - RECENT_S, lastOk - 3600))
       let recentDone = true
-      for (let to = now; to > now - RECENT_S; to -= WINDOW_S) {
-        if (Date.now() > deadline || !(await ingestWindow(to - WINDOW_S, to, deadline, tally))) {
+      for (let to = now; to > since; to -= WINDOW_S) {
+        if (!(await ingestWindow(Math.max(since, to - WINDOW_S), to, deadline, tally))) {
           recentDone = false
           break
         }
       }
+      if (recentDone) await setMeta('recent_ok', String(now))
       report.push(`recent: ${tally.added} new, ${tally.refreshed} refreshed${recentDone ? '' : ' (out of time)'}`)
 
       // 2. Backfill, a window at a time, as far as time allows.
-      const floor = now - BACKFILL_DAYS * 86400
       let until = Number((await getMeta('backfill_until')) ?? now - RECENT_S)
       const before = tally.added
       while (recentDone && until > floor && Date.now() < deadline) {

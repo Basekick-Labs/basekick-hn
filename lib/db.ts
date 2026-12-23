@@ -45,7 +45,8 @@ CREATE TABLE IF NOT EXISTS meta (
 export async function db(): Promise<Pool> {
   if (!pool) {
     // The attached URL carries sslmode and the CA, as db attach writes it.
-    pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 4, idleTimeoutMillis: 30_000 })
+    // Bounded waits: a request never queues for a connection or a statement without limit.
+    pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 5, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 5_000, statement_timeout: 15_000 })
     pool.on('error', (err) => console.error('pg pool:', err.message))
   }
   if (!ready) {
@@ -109,21 +110,29 @@ const toHit = (r: Record<string, unknown>, score: unknown): Hit => ({
   score: Number(score),
 })
 
-/** HN often has the same link submitted twice: keep the first (best-ranked) of each link or title, the higher points on a tie. */
+/** A link's identity: host lowercased, path and query kept as they are, no fragment or trailing slash. */
+function linkKey(url: string | null): string | null {
+  if (!url) return null
+  try {
+    const u = new URL(url)
+    return 'u:' + u.hostname.replace(/^www\./, '').toLowerCase() + u.pathname.replace(/\/$/, '') + u.search
+  } catch {
+    return null
+  }
+}
+
+/**
+ * HN often has the same link, or the same title, submitted more than once:
+ * keep the first (best-ranked) of each, and drop the rest.
+ */
 function dedupe(hits: Hit[]): Hit[] {
-  const seen = new Map<string, Hit>()
+  const seen = new Set<string>()
   const out: Hit[] = []
   for (const h of hits) {
-    const key = (h.url ?? '').replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '').toLowerCase() || h.title.toLowerCase()
-    const tkey = 't:' + h.title.toLowerCase()
-    const prev = seen.get(key) ?? seen.get(tkey)
-    if (prev) {
-      if (h.points > prev.points) Object.assign(prev, { ...h, score: prev.score })
-      continue
-    }
-    seen.set(key, h)
-    seen.set(tkey, h)
-    out.push(h)
+    const keys = [linkKey(h.url), 't:' + h.title.trim().toLowerCase()].filter((k): k is string => k !== null)
+    const dup = keys.some((k) => seen.has(k))
+    for (const k of keys) seen.add(k)
+    if (!dup) out.push(h)
   }
   return out.slice(0, LIMIT)
 }
@@ -179,11 +188,12 @@ export async function stats(): Promise<Stats> {
 
 // ---------- ingest ----------
 
-export async function existingIds(ids: number[]): Promise<Set<number>> {
-  if (!ids.length) return new Set()
+/** Stored stories among these ids, with their stored title and body (a retitled story is embedded again). */
+export async function existing(ids: number[]): Promise<Map<number, string>> {
+  if (!ids.length) return new Map()
   const p = await db()
-  const r = await p.query('SELECT id FROM stories WHERE id = ANY($1::bigint[])', [ids])
-  return new Set(r.rows.map((x) => Number(x.id)))
+  const r = await p.query('SELECT id, title, body FROM stories WHERE id = ANY($1::bigint[])', [ids])
+  return new Map(r.rows.map((x) => [Number(x.id), `${x.title}\u0000${x.body}`]))
 }
 
 /** Points and comments change: refresh them for stories already stored. */
@@ -211,7 +221,8 @@ export async function insertStories(rows: { s: Story; vector: string }[]): Promi
   await p.query(
     `INSERT INTO stories (id, title, url, domain, author, points, comments, created_at, body, embedding)
      VALUES ${tuples.join(',')}
-     ON CONFLICT (id) DO UPDATE SET points = EXCLUDED.points, comments = EXCLUDED.comments, updated_at = now()`,
+     ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, url = EXCLUDED.url, domain = EXCLUDED.domain, body = EXCLUDED.body,
+       points = EXCLUDED.points, comments = EXCLUDED.comments, embedding = EXCLUDED.embedding, updated_at = now()`,
     vals,
   )
 }

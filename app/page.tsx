@@ -17,7 +17,8 @@ export default function Page() {
         <p className="mb-8 mt-3 max-w-3xl text-pretty text-body">
           Every 10 minutes a task collects the newest stories, and a small model running inside this app turns each one into 384
           numbers. Postgres finds the stories whose numbers are closest to your question’s, so a search for “cheap hosting for AI
-          agents” finds stories that never say “hosting”. Keyword search on the same table sits beside it, for comparison. No AI API.
+          agents” finds sandboxes and runtimes for agents that never say “hosting”. Keyword search on the same table sits beside it, for
+          comparison. No AI API.
         </p>
         <Radar semanticSql={SEMANTIC_SQL} keywordSql={KEYWORD_SQL} />
         <HowItWorks />
@@ -30,7 +31,7 @@ function HowItWorks() {
   const steps = [
     {
       t: 'A task collects',
-      d: 'Every 10 minutes, a $1 scheduled task reads the newest stories from the public HN Search API, stores the new ones and refreshes points and comments. It keeps the last 90 days.',
+      d: 'Every 10 minutes, a $1 scheduled task reads the newest stories from the public HN Search API, stores the new ones and refreshes points and comments. It started with the last 30 days and keeps up to 90.',
     },
     {
       t: 'A small model, in the app',
@@ -38,7 +39,7 @@ function HowItWorks() {
     },
     {
       t: 'pgvector finds the nearest',
-      d: 'The vectors sit in Postgres with an HNSW index. One ORDER BY embedding <=> $1 LIMIT 15 finds the closest, filtered by date and points in the same query.',
+      d: 'The vectors sit in Postgres with an HNSW index. One ORDER BY embedding <=> $1 finds the closest, filtered by date and points in the same query; resubmissions of the same link are merged.',
     },
   ]
   return (
@@ -57,8 +58,9 @@ function HowItWorks() {
       </ol>
       <p className="mt-6 max-w-3xl text-sm text-muted">
         The percentage is cosine similarity between your search and a story, not a probability; matches below 85% are dimmed as weak.
-        Searches are never logged or stored. Stories come from the HN Search API by Algolia; this demo isn’t affiliated with Y
-        Combinator.
+        This app doesn’t log your searches or save them in its database; it keeps answers in memory for 10 minutes to serve
+        repeats, and the search sits in the page’s address so you can share it. Stories come from the HN Search API by Algolia; this demo
+        isn’t affiliated with Y Combinator.
       </p>
     </section>
   )

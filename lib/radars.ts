@@ -24,9 +24,14 @@ export function radars(): Promise<Radars> {
   const p = (async () => {
     const out: Radars['radars'] = []
     for (const q of RADARS) {
-      const r = await search(q, { days: 1, minPoints: 0 })
-      out.push({ q, hits: r.semantic.hits.slice(0, 3) })
+      try {
+        const r = await search(q, { days: 1, minPoints: 0 })
+        out.push({ q, hits: r.semantic.hits.slice(0, 3) })
+      } catch {
+        // busy or failing: that radar sits this round out
+      }
     }
+    if (!out.length) throw new Error('no radar could be computed')
     return { stats: await stats(), radars: out, at: new Date().toISOString() }
   })()
   cached = { at: Date.now(), p }

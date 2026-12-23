@@ -75,7 +75,7 @@ async function onePage(from: number, to: number): Promise<Story[]> {
     hitsPerPage: '1000',
     numericFilters: `created_at_i>${from},created_at_i<=${to}`,
   })
-  const res = await fetch(`${API}?${q}`, { headers: { 'User-Agent': 'basekick-hn-radar' }, signal: AbortSignal.timeout(15_000) })
+  const res = await fetch(`${API}?${q}`, { headers: { 'User-Agent': 'basekick-hn-radar' }, signal: AbortSignal.timeout(10_000) })
   if (!res.ok) throw new Error(`Algolia answered ${res.status}`)
   const body = (await res.json()) as { hits: Hit[]; nbHits: number }
   if (body.nbHits > body.hits.length) throw new TooMany(`window ${from}–${to} has ${body.nbHits} stories`)
