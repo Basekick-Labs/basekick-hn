@@ -1,0 +1,95 @@
+/*
+ * Shared by both CSS entries: app/globals.css (landing, blog) and
+ * app/(docs)/docs/docs.css (docs). Tokens and the base layer only; anything
+ * page-specific stays in its own entry.
+ */
+
+/*
+ * Basekick design tokens. Palette: "Aurora field".
+ *   #8AAEDB sky, #9BC79F mint, #487F48 green, #0F271A forest, #050807 night.
+ *
+ * The page reads top to bottom like the gradient: a light, sky-washed hero,
+ * green accents through the middle, and forest/night for the closing call to
+ * action and the footer. Sky and mint are only for washes, dots and
+ * decoration (they fail contrast as text on white). Green is the accent and
+ * the button colour (4.8:1 on white). Forest is the ink.
+ */
+@theme {
+  --color-paper: #f8faf7;
+  --color-surface: #ffffff;
+  --color-tint: #eff4ed;
+  --color-line: #dde6da;
+  --color-line-strong: #c9d6c6;
+  --color-ink: #0f271a;
+  --color-body: #3b5044;
+  --color-muted: #5b6e62;
+  --color-accent: #487f48;
+  --color-accent-strong: #3a6a3a;
+  --color-accent-soft: #e3efe2;
+  --color-sky: #8aaedb;
+  --color-sky-soft: #e8eff9;
+  --color-mint: #9bc79f;
+  --color-forest: #0f271a;
+  --color-night: #050807;
+
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-wordmark: var(--font-jetbrains-wordmark), ui-monospace, monospace;
+
+  --shadow-card: 0 1px 2px rgb(15 39 26 / 0.04), 0 12px 32px -20px rgb(15 39 26 / 0.18);
+  --shadow-card-hover: 0 2px 4px rgb(15 39 26 / 0.05), 0 22px 44px -22px rgb(15 39 26 / 0.3);
+  --shadow-float: 0 30px 60px -30px rgb(5 8 7 / 0.55), 0 10px 24px -12px rgb(5 8 7 / 0.3);
+
+  --animate-blink: blink 1.1s steps(1) infinite;
+  --animate-pulse-dot: pulse-dot 2.4s ease-in-out infinite;
+  --animate-float: float 6s ease-in-out infinite;
+
+  @keyframes blink {
+    50% { opacity: 0; }
+  }
+  @keyframes pulse-dot {
+    0%, 100% { box-shadow: 0 0 0 0 rgb(72 127 72 / 0.45); }
+    50% { box-shadow: 0 0 0 6px rgb(72 127 72 / 0); }
+  }
+  @keyframes fade-up {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes fill {
+    from { width: 0; }
+    to { width: 100%; }
+  }
+  @keyframes bump {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.35); }
+    100% { transform: scale(1); }
+  }
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 5rem;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background: #cfe4cf;
+    color: var(--color-ink);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}

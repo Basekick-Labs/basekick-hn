@@ -1,0 +1,63 @@
+@import 'tailwindcss';
+@import './tokens.css';
+
+@theme {
+  --color-down: #b4442f;
+  --color-down-soft: #f6dcd5;
+  --color-warn: #b7801b;
+  --color-warn-soft: #f4e6c8;
+}
+
+/* Faint dot matrix behind the page head: the LED motif at rest (as basekick.ai). */
+.dot-field {
+  background-image: radial-gradient(rgb(72 127 72 / 0.16) 1.2px, transparent 1.3px);
+  background-size: 13px 13px;
+  -webkit-mask-image: radial-gradient(ellipse 75% 70% at 50% 35%, black 25%, transparent 75%);
+  mask-image: radial-gradient(ellipse 75% 70% at 50% 35%, black 25%, transparent 75%);
+}
+
+.sky-wash {
+  background:
+    radial-gradient(60% 55% at 78% 0%, rgb(138 174 219 / 0.32), transparent 70%),
+    radial-gradient(45% 45% at 10% 10%, rgb(155 199 159 / 0.22), transparent 70%);
+}
+
+.card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 16px;
+  box-shadow: var(--shadow-card);
+}
+
+/* Receipt paper: mono, dashed rules, prints alone. */
+.receipt {
+  font-family: var(--font-mono);
+}
+.receipt hr {
+  border: 0;
+  border-top: 1px dashed var(--color-line-strong);
+}
+
+@media print {
+  header,
+  footer,
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: white;
+  }
+  .receipt {
+    box-shadow: none !important;
+    border: 0 !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
