@@ -17,8 +17,8 @@ export default function Page() {
         <p className="mb-8 mt-3 max-w-3xl text-pretty text-body">
           Every 10 minutes a task collects the newest stories, and a small model running inside this app turns each one into 384
           numbers. Postgres finds the stories whose numbers are closest to your question’s, so a search for “cheap hosting for AI
-          agents” finds sandboxes and runtimes for agents that never say “hosting”. Keyword search on the same table sits beside it, for
-          comparison. No AI API.
+          agents” finds stories about where agents run and what that costs, even when they share none of its words. Keyword search on the
+          same table sits beside it and finds nothing for that sentence. No AI API.
         </p>
         <Radar semanticSql={SEMANTIC_SQL} keywordSql={KEYWORD_SQL} />
         <HowItWorks />

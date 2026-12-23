@@ -1,6 +1,6 @@
 # HN radar: search Hacker News by meaning
 
-Search Hacker News stories by what they're about, not the words they use, on [Basekick](https://basekick.ai) with Postgres and [pgvector](https://basekick.ai/docs/databases#vectors-pgvector). A search for "cheap hosting for AI agents" finds sandboxes and runtimes for agents that never say "hosting". Keyword search on the same table sits beside it, for comparison.
+Search Hacker News stories by what they're about, not the words they use, on [Basekick](https://basekick.ai) with Postgres and [pgvector](https://basekick.ai/docs/databases#vectors-pgvector). A search for "cheap hosting for AI agents" finds stories about where agents run and what that costs ("a free web host for AI agents", "prices of 105 AI agent sandboxes"), while keyword search on the same table finds nothing for that sentence.
 
 - **A task collects:** every 10 minutes, a scheduled task reads the newest stories from the public [HN Search API](https://hn.algolia.com/api) by Algolia. It stores new and retitled stories and refreshes points and comments. It starts with the last 30 days and keeps up to 90.
 - **A small model, inside the app:** [gte-small](https://huggingface.co/thenlper/gte-small) (MIT, 384 dimensions, quantized) turns each story's title, site and the start of an Ask HN post into one vector. It's baked into the image at a pinned revision and checked by SHA-256, and runs in the app's own process. No API key, no per-search bill, nothing fetched at runtime.
