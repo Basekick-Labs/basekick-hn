@@ -20,13 +20,24 @@ const BACKFILL_DAYS = 30
 const BATCH = 16
 const LOCK = 4_184_711
 
-type Tally = { added: number; refreshed: number; embedMs: number; fetchMs: number; dbMs: number }
+type Tally = { added: number; refreshed: number; embedMs: number; fetchMs: number; dbMs: number; windows: number; apiError: string | null }
 
 async function ingestWindow(from: number, to: number, deadline: number, tally: Tally): Promise<boolean> {
-  if (Date.now() > deadline) return false
+  if (Date.now() > deadline || tally.apiError) return false
   let t = performance.now()
-  const stories = await storiesBetween(from, to)
-  tally.fetchMs += performance.now() - t
+  let stories: Story[]
+  try {
+    stories = await storiesBetween(from, to)
+  } catch (err) {
+    // The HN API is slow or down: stop here, keep what's stored, and let the next run go on.
+    // With nothing read at all this run, the error goes up and the run fails, so an outage shows.
+    if (tally.windows === 0) throw err
+    tally.apiError = (err as Error).message.slice(0, 120)
+    return false
+  } finally {
+    tally.fetchMs += performance.now() - t
+  }
+  tally.windows++
   t = performance.now()
   const stored = await existing(stories.map((s) => s.id))
   const same = (s: Story) => stored.get(s.id) === `${s.title}\u0000${s.text}`
@@ -57,7 +68,7 @@ export async function ingest(budgetMs = 40_000): Promise<{ done: boolean; report
     if (!got.rows[0].ok) return { done: false, report: ['another run is in progress'] }
     try {
       const now = Math.floor(Date.now() / 1000)
-      const tally: Tally = { added: 0, refreshed: 0, embedMs: 0, fetchMs: 0, dbMs: 0 }
+      const tally: Tally = { added: 0, refreshed: 0, embedMs: 0, fetchMs: 0, dbMs: 0, windows: 0, apiError: null }
       const floor = now - BACKFILL_DAYS * 86400
 
       // 1. Since the last complete pass (an hour of overlap), and at least 48 hours, newest first.
@@ -92,6 +103,7 @@ export async function ingest(budgetMs = 40_000): Promise<{ done: boolean; report
       const pruned = await prune()
       if (pruned) report.push(`pruned: ${pruned}`)
 
+      if (tally.apiError) report.push(`HN API: ${tally.apiError}; the next run continues`)
       const sec = (ms: number) => (ms / 1000).toFixed(1)
       report.push(`time: embedding ${sec(tally.embedMs)} s, HN API ${sec(tally.fetchMs)} s, Postgres ${sec(tally.dbMs)} s`)
       await setMeta('last_ingest', new Date().toISOString())
